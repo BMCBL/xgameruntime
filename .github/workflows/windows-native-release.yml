@@ -56,16 +56,24 @@ jobs:
           if ($bytes.Length -lt 100000) { throw "xgameruntime.dll is unexpectedly small: $($bytes.Length)" }
           if ($bytes[0] -ne 0x4d -or $bytes[1] -ne 0x5a) { throw "xgameruntime.dll is not a PE image" }
           New-Item -ItemType Directory -Path dist -Force | Out-Null
-          $name = "xgameruntime-$version-windows-x64.dll"
-          $target = Join-Path dist $name
-          Copy-Item $source $target -Force
-          $hash = (Get-FileHash -Algorithm SHA256 $target).Hash.ToLowerInvariant()
-          [System.IO.File]::WriteAllText(
-            "$target.sha256",
-            "$hash  $name`n",
-            (New-Object System.Text.UTF8Encoding($false))
+          $hash = (Get-FileHash -Algorithm SHA256 $source).Hash.ToLowerInvariant()
+          $utf8 = New-Object System.Text.UTF8Encoding($false)
+          # Versioned assets plus stable aliases used by launchers through
+          # https://github.com/BMCBL/xgameruntime/releases/latest/download/
+          $names = @(
+            "xgameruntime-$version-windows-x64.dll",
+            "xgameruntime-windows-x64.dll"
           )
-          Write-Host "Release asset: $name ($($bytes.Length) bytes), sha256=$hash"
+          foreach ($name in $names) {
+            $target = Join-Path dist $name
+            Copy-Item $source $target -Force
+            [System.IO.File]::WriteAllText(
+              "$target.sha256",
+              "$hash  $name`n",
+              $utf8
+            )
+            Write-Host "Release asset: $name ($($bytes.Length) bytes), sha256=$hash"
+          }
           Get-ChildItem dist | ForEach-Object { Write-Host $_.Name $_.Length }
 
       - name: Upload artifacts
@@ -84,11 +92,16 @@ jobs:
         run: |
           $tag = $env:GITHUB_REF_NAME
           $version = $tag.TrimStart('v')
-          $dll = "dist\xgameruntime-$version-windows-x64.dll"
-          $checksum = "$dll.sha256"
-          if (-not (Test-Path $dll)) { throw "Release asset missing: $dll" }
-          if (-not (Test-Path $checksum)) { throw "Checksum missing: $checksum" }
-          gh release create $tag $dll $checksum `
+          $files = @(
+            "dist\xgameruntime-$version-windows-x64.dll",
+            "dist\xgameruntime-$version-windows-x64.dll.sha256",
+            "dist\xgameruntime-windows-x64.dll",
+            "dist\xgameruntime-windows-x64.dll.sha256"
+          )
+          foreach ($file in $files) {
+            if (-not (Test-Path $file)) { throw "Release asset missing: $file" }
+          }
+          gh release create $tag @files `
             --verify-tag `
             --title "xgameruntime $tag" `
             --generate-notes

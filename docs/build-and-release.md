@@ -23,10 +23,12 @@ HTTPS 下载固定版本的附件、校验 SHA-256 后缓存，再部署到 Wine
 ## GitHub Actions 发布
 
 推送 `v<version>` 标签会触发 `.github/workflows/windows-native-release.yml`，在
-Windows 原生环境运行测试并构建 x64 DLL，自动发布两个 Release 附件：
+Windows 原生环境运行测试并构建 x64 DLL，自动发布四个 Release 附件：
 
 - `xgameruntime-<version>-windows-x64.dll`
 - `xgameruntime-<version>-windows-x64.dll.sha256`（`<hex>  <filename>` 格式）
+- `xgameruntime-windows-x64.dll`（稳定名称别名，供 `releases/latest/download/` 使用）
+- `xgameruntime-windows-x64.dll.sha256`
 
 工作流步骤：检出 → 安装 Rust stable（`x86_64-pc-windows-msvc`）→ 缓存依赖 →
 `cargo test --lib --target x86_64-pc-windows-msvc` → `cargo build --release --lib` →
@@ -35,11 +37,14 @@ Windows 原生环境运行测试并构建 x64 DLL，自动发布两个 Release �
 
 ## BMCBL 的下载与缓存
 
-BMCBL 固定版本/标签（当前 `v0.1.0`），从以下地址请求附件（而不是源码归档）：
+BMCBL 不写死运行时版本，每次启动通过 GitHub 的 `releases/latest/download/` 稳定附件地址
+解析最新正式版（而不是源码归档）：
 
-- `https://github.com/BMCBL/xgameruntime/releases/download/<tag>/xgameruntime-<version>-windows-x64.dll`
-- 同名的 `.sha256` 校验文件
+- `https://github.com/BMCBL/xgameruntime/releases/latest/download/xgameruntime-windows-x64.dll`
+- `https://github.com/BMCBL/xgameruntime/releases/latest/download/xgameruntime-windows-x64.dll.sha256`
 
-下载后校验 PE 头（`MZ`）、大小范围（100 KB–16 MB）与 SHA-256，通过后原子写入
-`~/.cache/bmcbl/xgameruntime/<tag>/`，后续启动优先使用已校验的本地缓存。首次使用需要
-联网；下载或校验失败时启动任务会给出明确错误提示。
+启动器先获取最新校验和，与本地
+`~/.cache/bmcbl/xgameruntime/xgameruntime.dll` 的 SHA-256 比较：一致则直接使用缓存
+（无需重复下载 DLL）；不一致或缓存缺失时下载最新 DLL，校验 PE 头（`MZ`）、大小范围
+（100 KB–16 MB）与 SHA-256 后原子替换缓存。离线时若本地缓存通过已缓存的 `.sha256`
+校验则继续使用；无有效缓存且无法联网时启动任务会给出明确错误提示。
