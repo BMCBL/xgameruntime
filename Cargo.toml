@@ -1,6 +1,6 @@
 [package]
 name = "xgameruntime"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "GPL-3.0-only"
 repository = "https://github.com/BMCBL/xgameruntime"
@@ -10,6 +10,9 @@ description = "Rust implementation of the Xbox Gaming Runtime for Linux/Proton h
 name = "xgameruntime"
 crate-type = ["cdylib", "rlib"]
 path = "src/lib.rs"
+
+[build-dependencies]
+winres = "0.1"
 
 [dependencies]
 base64 = "0.22.1"

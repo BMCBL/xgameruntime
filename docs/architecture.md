@@ -37,11 +37,12 @@ Minecraft Bedrock 可以使用 BMCBL 托管的 Xbox 账号与 GDK 运行时能�
     `*.xboxlive.com` 策略 v1 契约）。
   - 替换宿主会话（账号切换或凭据续期）会让旧账号登出、在旧凭据消失前清理其 Xbox Live
     presence，并通知订阅者用户已重新登录。
-- `src/profile_watch.rs`：保持已登录账号的实时状态。登录 10 秒后以及之后每分钟使用
-  签名请求读取 `profile.xboxlive.com` 资料；昵称或头像变化时更新
-  `XUserGetGamertag` / `XUserGetGamerPictureAsync` 的返回值，并向已注册的标题回调
-  派发 `XUserChangeEvent_Gamertag` / `XUserChangeEvent_GamerPicture`。账号切换时重置
-  基线。
+- `src/profile_watch.rs`：对齐官方 `FetchProfile`/`FetchPicture` 流程，在登录、账号切换
+  或会话更新时使用签名请求读取一次 `profile.xboxlive.com` 资料（官方 2610 运行时没有
+  周期性资料轮询定时器）；昵称或头像变化时更新 `XUserGetGamertag` /
+  `XUserGetGamerPictureAsync` 的返回值，并向已注册的标题回调派发
+  `XUserChangeEvent_Gamertag` / `XUserChangeEvent_GamerPicture`。账号切换时重置基线；
+  并发刷新会合并。
 - `src/network.rs`：按需动态加载 WinHTTP（不进入 DLL 静态导入表），避免在 BLoader
   `DllMain` 中加载运行时就把 WinHTTP 提前加载到加载器自身 Hook 之前；首次加载失败可
   重试。支持按名称收集响应头（用于读取 `X-Heartbeat-After`）。

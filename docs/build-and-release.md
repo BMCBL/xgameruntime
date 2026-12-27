@@ -22,8 +22,10 @@ HTTPS 下载固定版本的附件、校验 SHA-256 后缓存，再部署到 Wine
 
 ## GitHub Actions 发布
 
-推送 `v<version>` 标签会触发 `.github/workflows/windows-native-release.yml`，在
-Windows 原生环境运行测试并构建 x64 DLL，自动发布四个 Release 附件：
+类似 BLoader：推送 `master`、`release/v*`、`v*` 标签或 PR 都会触发
+`.github/workflows/windows-native-release.yml`；`v*` 标签与 `release/v*` 分支会发布
+Release（Release 分支以 `release/<tag>` 形式创建标签）。工作流在 Windows 原生环境运行
+测试并构建 x64 DLL，自动发布四个 Release 附件：
 
 - `xgameruntime-<version>-windows-x64.dll`
 - `xgameruntime-<version>-windows-x64.dll.sha256`（`<hex>  <filename>` 格式）
@@ -43,8 +45,11 @@ BMCBL 不写死运行时版本，每次启动通过 GitHub 的 `releases/latest/
 - `https://github.com/BMCBL/xgameruntime/releases/latest/download/xgameruntime-windows-x64.dll`
 - `https://github.com/BMCBL/xgameruntime/releases/latest/download/xgameruntime-windows-x64.dll.sha256`
 
-启动器先获取最新校验和，与本地
-`~/.cache/bmcbl/xgameruntime/xgameruntime.dll` 的 SHA-256 比较：一致则直接使用缓存
-（无需重复下载 DLL）；不一致或缓存缺失时下载最新 DLL，校验 PE 头（`MZ`）、大小范围
-（100 KB–16 MB）与 SHA-256 后原子替换缓存。离线时若本地缓存通过已缓存的 `.sha256`
-校验则继续使用；无有效缓存且无法联网时启动任务会给出明确错误提示。
+启动器先获取最新校验和，与 BMCBL 自己的组件文件
+`<BMCBL 数据目录>/runtime/xgameruntime.dll`（Linux 为
+`~/.local/share/bmcbl/runtime/xgameruntime.dll`）的 SHA-256 比较：一致则直接使用
+（无需重复下载 DLL）；不一致或缺失时下载最新 DLL，校验 PE 头（`MZ`）、大小范围
+（100 KB–16 MB）、SHA-256 与内嵌版本标记（`XGAMERUNTIME_VERSION=<version>;`）后原子
+替换该文件。运行时在编译期通过 `build.rs` 写入版本标记与文件版本资源；启动器从 DLL
+读取版本号用于日志，不依赖版本子目录。离线时若组件文件是有效 PE 则继续使用；无可用
+组件且无法联网时启动任务会给出明确错误提示。

@@ -15,7 +15,8 @@ BLoader 把启动器交付的托管 Xbox 会话在进程内转发给本运行时
 - **在线状态**：按官方 2610 运行时语义自动发布默认 presence、按 `X-Heartbeat-After`
   调度心跳（缺失/非法/失败回退 300 秒），支持挂起/恢复暂停与 inactive presence，
   退出、崩溃与账号切换时清理在线记录。
-- **社交状态**：定时读取签名个人资料，昵称或头像变化时更新 `XUserGetGamertag` /
+- **社交状态**：登录或会话更新时读取一次签名个人资料（对齐官方 `FetchProfile`/`FetchPicture`
+  流程，不做周期定时轮询），昵称或头像变化时更新 `XUserGetGamertag` /
   `XUserGetGamerPictureAsync` 并派发 `XUserChangeEvent` 通知。
 - **异步调度**：XTaskQueue / XAsync 的独立队列上下文、延迟任务专用定时器、等待器
   re-arm/注销，以及零长度完成后的 `XAsyncBlock` 复用。

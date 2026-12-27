@@ -331,7 +331,7 @@ pub(crate) fn replace_session(next: crate::session::Session) {
         USER_STATE.store(XUSER_STATE_SIGNED_IN, Ordering::Release);
         REPLACING_USER.store(false, Ordering::Release);
     }
-    crate::profile_watch::ensure_started();
+    crate::profile_watch::refresh_after_sign_in();
     // Publish the official default active presence for this session (before
     // the title starts publishing its own record) and keep it heartbeating.
     crate::refresh::start_presence_session();

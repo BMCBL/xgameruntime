@@ -9,6 +9,7 @@
 #![allow(non_snake_case)]
 
 mod abi;
+mod build_info;
 mod xaccessibility;
 mod xappcapture;
 mod xdisplay;

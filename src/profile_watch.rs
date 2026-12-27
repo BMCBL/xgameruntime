@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Real-time account state: periodically reads the signed-in profile from
-//! Xbox Live and pushes XUser change events when the gamertag or gamer picture
-//! changes, so a title's social UI updates while it runs instead of keeping
-//! the state captured at sign-in.
+//! Account profile fetch: reads the signed-in account's profile from Xbox
+//! Live after sign-in / session replacement (matching the official runtime's
+//! FetchProfile/FetchPicture step in its add-user flow) and dispatches XUser
+//! change events when the gamertag or gamer picture differs from the cached
+//! values. The official 2610 runtime has no periodic profile polling timer.
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,8 +18,6 @@ use crate::state;
 
 const PROFILE_URL: &str = "https://profile.xboxlive.com/users/batch/profile/settings";
 const PROFILE_TARGET: &str = "/users/batch/profile/settings";
-const FIRST_POLL_DELAY: Duration = Duration::from_secs(10);
-const POLL_INTERVAL: Duration = Duration::from_secs(60);
 /// The size limit the launcher applies to a cached gamer picture.
 const MAX_PICTURE_BYTES: usize = 96 * 1024;
 
@@ -29,34 +28,32 @@ struct KnownState {
 }
 
 static KNOWN: Mutex<Option<KnownState>> = Mutex::new(None);
-static STARTED: AtomicBool = AtomicBool::new(false);
+static REFRESHING: AtomicBool = AtomicBool::new(false);
 
-/// Starts the background watcher once a hosted session exists. Safe to call
-/// again on every session install or account switch.
-pub fn ensure_started() {
+/// Fetches the account profile once after sign-in or a session update. Safe to
+/// call again on every session install, account switch or revalidation; a
+/// concurrent refresh is coalesced.
+pub fn refresh_after_sign_in() {
     if state::session().is_none() {
         return;
     }
-    if STARTED.swap(true, Ordering::AcqRel) {
+    if REFRESHING.swap(true, Ordering::AcqRel) {
         return;
     }
     if let Err(error) = std::thread::Builder::new()
-        .name("xgameruntime-profile-watch".to_string())
+        .name("xgameruntime-profile".to_string())
         .spawn(|| {
-            std::thread::sleep(FIRST_POLL_DELAY);
-            loop {
-                if crate::lifecycle::state_value() == crate::abi::XUSER_STATE_SIGNED_IN
-                    && let Some(session) = state::session()
-                {
-                    poll(&session);
-                }
-                std::thread::sleep(POLL_INTERVAL);
+            if crate::lifecycle::state_value() == crate::abi::XUSER_STATE_SIGNED_IN
+                && let Some(session) = state::session()
+            {
+                poll(&session);
             }
+            REFRESHING.store(false, Ordering::Release);
         })
     {
-        STARTED.store(false, Ordering::Release);
+        REFRESHING.store(false, Ordering::Release);
         log::warn(&format!(
-            "unable to start account state watcher | reason={error}"
+            "unable to start account profile fetch | reason={error}"
         ));
     }
 }

@@ -13,7 +13,8 @@ Windows 原生测试（CI）：`cargo test --lib --target x86_64-pc-windows-msvc
 - `IXGameSaveImpl4` 追加表及 `PFXGameSave*` 配置校验、目录/配额/上传/描述/UI 契约；
 - XTaskQueue 唤醒、共享端口终止隔离、等待器 re-arm/注销/终止、延迟回调排序与取消、
   XAsync 完成清理与块复用；
-- 令牌策略、按依赖方续期、presence 确认、自动 presence 默认记录与挂起状态切换。
+- 令牌策略、按依赖方续期、presence 确认、自动 presence 默认记录与挂起状态切换；
+- 编译期内嵌版本信息可在 DLL 中被启动器读取（`XGAMERUNTIME_VERSION=<version>;`）。
 
 ## Wine 冒烟验证
 

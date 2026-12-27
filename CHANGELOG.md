@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1 (2026-12-27)
+
+- 编译期内嵌版本与构建信息（`build.rs` 写入 Windows 版本资源与
+  `XGAMERUNTIME_VERSION=<version>;` 标记），启动器直接从 DLL 读取版本，无需版本子目录。
+- CI 对齐加载器触发方式：`master`、`release/v*`、`v*` 标签与 PR；tag 或 `release/v*`
+  发布 Release，同时提供版本化附件与 `releases/latest/download/` 稳定别名附件。
+- 社交资料读取对齐官方流程：登录/会话更新时抓取一次个人资料，移除周期定时轮询。
+
 ## 0.1.0 (2026-12-27)
 
 - First official xgameruntime release: Rust implementation of the Windows x64

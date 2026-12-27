@@ -160,7 +160,14 @@ pub fn initialize_api_ex2(
         }
     }
     if !INITIALIZED.swap(true, Ordering::AcqRel) {
-        log::info("xgameruntime initialized");
+        log::info(&format!(
+            "xgameruntime initialized | {} | commit={} | target={} | profile={} | rustc={}",
+            crate::build_info::VERSION_MARKER,
+            crate::build_info::GIT_COMMIT,
+            crate::build_info::BUILD_TARGET,
+            crate::build_info::BUILD_PROFILE,
+            crate::build_info::RUSTC_VERSION,
+        ));
         preload_runtime();
     }
     crate::watchdog::ensure_started();
