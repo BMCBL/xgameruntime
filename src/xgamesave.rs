@@ -3421,6 +3421,10 @@ mod tests {
             unsafe { pfx_files_get_folder_with_ui_async(config, &mut block) },
             S_OK
         );
+        assert_eq!(
+            unsafe { crate::threading::xasync_get_status(&mut block, 1) },
+            S_OK
+        );
         let mut size = 0usize;
         assert_eq!(
             unsafe { crate::xasync::get_result_size(&mut block, &mut size) },
