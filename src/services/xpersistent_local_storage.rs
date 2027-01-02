@@ -152,6 +152,20 @@ fn disk_space(path: &PathBuf) -> (u64, u64) {
         )
     };
     if ok != 0 {
+        return (available, total);
+    }
+    // The storage root may not exist yet on a fresh install; the volume that
+    // holds it still answers once the directory has been created.
+    let _ = std::fs::create_dir_all(path);
+    let ok = unsafe {
+        GetDiskFreeSpaceExW(
+            wide.as_ptr(),
+            &mut available,
+            &mut total,
+            core::ptr::null_mut(),
+        )
+    };
+    if ok != 0 {
         (available, total)
     } else {
         (0, 0)
