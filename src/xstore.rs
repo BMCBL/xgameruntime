@@ -112,8 +112,8 @@ fn object() -> *mut c_void {
                 result_zero_can_acquire as *const () as usize,
                 async_at_3 as *const () as usize,
                 result_zero_can_acquire as *const () as usize,
-                async_at_2 as *const () as usize,
-                result_game_license as *const () as usize,
+                license_game_query as *const () as usize,
+                license_game_result as *const () as usize,
                 async_at_2 as *const () as usize,
                 result_zero_u32 as *const () as usize,
                 result_addon_licenses as *const () as usize,
@@ -127,9 +127,9 @@ fn object() -> *mut c_void {
                 async_at_4 as *const () as usize,
                 result_size as *const () as usize,
                 result_empty_string as *const () as usize,
-                async_at_5 as *const () as usize,
-                result_size as *const () as usize,
-                result_empty_string as *const () as usize,
+                license_token_query as *const () as usize,
+                license_token_result_size as *const () as usize,
+                license_token_result as *const () as usize,
                 stub_notimpl as *const () as usize,
                 stub_notimpl as *const () as usize,
                 stub_notimpl as *const () as usize,
@@ -379,26 +379,6 @@ unsafe extern "system" fn result_zero_can_acquire(
     S_OK
 }
 
-unsafe extern "system" fn result_game_license(
-    _this: *mut c_void,
-    async_block: *mut XAsyncBlock,
-    out: *mut c_void,
-) -> HResult {
-    if out.is_null() {
-        return E_POINTER;
-    }
-    let status = unsafe { crate::xasync::finish_generic(async_block) };
-    if status < 0 {
-        return status;
-    }
-    unsafe {
-        core::ptr::write_bytes(out.cast::<u8>(), 0, 104);
-        // isActive follows skuStoreId[18]
-        out.cast::<u8>().add(18).write(1);
-    }
-    S_OK
-}
-
 unsafe extern "system" fn result_rate_and_review(
     _this: *mut c_void,
     async_block: *mut XAsyncBlock,
@@ -543,4 +523,73 @@ unsafe extern "system" fn is_availability_purchasable(
     _availability: *const c_void,
 ) -> u8 {
     0
+}
+
+// ---------------------------------------------------------------------------
+// Real title licensing (slots 28-29 and 43-45)
+//
+// Both queries forward to the launcher through the loader's in-process
+// forwarder; answers are Microsoft's own (the game-license document and the
+// signed license token), so nothing is fabricated here. See xstore_license.rs.
+// ---------------------------------------------------------------------------
+
+/// Slot 28: `XStoreQueryGameLicenseAsync(context, asyncBlock)`.
+unsafe extern "system" fn license_game_query(
+    _this: *mut c_void,
+    _context: *mut c_void,
+    async_block: *mut XAsyncBlock,
+) -> HResult {
+    unsafe { crate::xstore_license::begin_game_license_query(async_block) }
+}
+
+/// Slot 29: `XStoreQueryGameLicenseResult(asyncBlock, buffer)`. The buffer
+/// receives the launcher's license document (JSON) and its size including the
+/// terminator; a too-small caller buffer yields E_NOT_SUFFICIENT_BUFFER.
+unsafe extern "system" fn license_game_result(
+    _this: *mut c_void,
+    async_block: *mut XAsyncBlock,
+    size: usize,
+    buffer: *mut c_void,
+) -> HResult {
+    unsafe { crate::xstore_license::game_license_result(async_block, size, buffer) }
+}
+
+/// Slot 43: `XStoreQueryLicenseTokenAsync(context, products, count, string,
+/// asyncBlock)`. Product IDs and the title's custom developer string are
+/// forwarded verbatim; the answer is Microsoft's signed license token.
+unsafe extern "system" fn license_token_query(
+    _this: *mut c_void,
+    _context: *mut c_void,
+    products: *const *const c_char,
+    product_count: usize,
+    custom_developer_string: *const c_char,
+    async_block: *mut XAsyncBlock,
+) -> HResult {
+    unsafe {
+        crate::xstore_license::begin_license_token_query(
+            async_block,
+            products,
+            product_count,
+            custom_developer_string,
+        )
+    }
+}
+
+/// Slot 44: `XStoreQueryLicenseTokenResultSize(asyncBlock, size)`.
+unsafe extern "system" fn license_token_result_size(
+    _this: *mut c_void,
+    async_block: *mut XAsyncBlock,
+    size: *mut usize,
+) -> HResult {
+    unsafe { crate::xstore_license::result_size(async_block, size) }
+}
+
+/// Slot 45: `XStoreQueryLicenseTokenResult(asyncBlock, size, buffer)`.
+unsafe extern "system" fn license_token_result(
+    _this: *mut c_void,
+    async_block: *mut XAsyncBlock,
+    size: usize,
+    buffer: *mut c_char,
+) -> HResult {
+    unsafe { crate::xstore_license::result(async_block, size, buffer) }
 }

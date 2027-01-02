@@ -77,7 +77,8 @@ Minecraft Bedrock 可以使用 BMCBL 托管的 Xbox 账号与 GDK 运行时能�
   独立的 78 槽表：前 61 个函数指针相同，后 17 个按 `PFXGameSave.h` 声明顺序排列，
   避免访问追加槽的标题越界读取。以 Impl4 交出的对象在所有 `QueryInterface` 查询中保持
   该更长视图（COM 要求）。
-- `src/xstore.rs`、`src/xpackage.rs`、`src/xpersistent_local_storage.rs`、
+- `src/xstore.rs`、`src/xstore_license.rs`、`src/xstore_forward.rs`、`src/xpackage.rs`、
+  `src/xpersistent_local_storage.rs`、
   `src/xaccessibility.rs`、`src/xgame_ui.rs`、`src/xgame_event.rs`、
   `src/xgame_streaming.rs`、`src/xappcapture.rs`、`src/xgame_invite.rs`、
   `src/xgame_protocol.rs`、`src/xgame_activation.rs`、`src/xlauncher.rs`、
@@ -86,6 +87,14 @@ Minecraft Bedrock 可以使用 BMCBL 托管的 Xbox 账号与 GDK 运行时能�
   目录、辅助功能与语音属性、标题 UI 对话框/选择器/文本输入、遥测事件、云串流查询、
   应用捕获与广播元数据、邀请、协议/激活事件、URI 启动与显示超时延期、HDR 能力查询、
   设备端点与错误报告），游戏无需这些表面的厂商 DLL。
+- `src/xstore_license.rs`：XStore 游戏许可证查询（槽 28-29 与 43-45）的真实实现。
+  `XStoreQueryLicenseTokenAsync` 把标题请求的产品 ID 与 customDeveloperString 原样
+  交给启动器申请微软签名的 license token（每次查询动态申请，令牌只在查询期间持有）；
+  `XStoreQueryGameLicenseAsync` 由启动器返回微软 licensing 服务的真实结果。
+  等待通过 XAsync 延迟回调轮询（100 ms 间隔、90 秒预算），不占用标题队列。
+- `src/xstore_forward.rs`：BLoader 注册的进程内转发函数（`XGameRuntimeSetLicenseForwarder`
+  / `XGameRuntimeDeliverLicenseAnswer` 导出），与 `XGameRuntimeSetHostSession`
+  相同的加载器交接模式；未注册时两类查询立即以 Store 错误失败。
 - 运行时初始化会预热退出生命周期 Hook、WinHTTP 导出（在 BLoader Hook 安装后）和默认
   XTaskQueue 工作线程池，避免早期游戏异步工作支付首次初始化开销。
 

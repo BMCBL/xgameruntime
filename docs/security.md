@@ -16,3 +16,10 @@
 - 日志不包含凭据、请求头、URL 或响应体：网络失败仅报告 Win32 错误码。`XErrorReport`
   只记录状态与标题消息长度，不记录其文本（文本可能包含 URL 或服务响应）。
 - 令牌刷新仅使用启动器交付的内存刷新材料，不将凭据、刷新令牌或签名密钥写入磁盘。
+- XStore 许可证查询走加载器交接模式：BLoader 在进程内注册转发函数
+  （`XGameRuntimeSetLicenseForwarder`），请求经已验证的会话套接字送达启动器，
+  启动器向微软 licensing 服务申请签名令牌后原路返回
+  （`XGameRuntimeDeliverLicenseAnswer`）。启动器的 Store 凭据绝不进入游戏进程；
+  游戏的查询文档与微软签发的令牌只保留在内存中（答案仅在查询期间持有），
+  不落盘、不进环境变量或注册表。防重放由游戏服务端校验令牌内的
+  customDeveloperString，运行时不缓存令牌。

@@ -1352,6 +1352,28 @@ pub unsafe extern "system" fn XGameRuntimeSetSuspended(suspended: u8) -> HResult
     S_OK
 }
 
+/// Loader extension: registers the in-process function that forwards title
+/// license requests up to the launcher. Called by BLoader exactly once per
+/// process after the host session has been handed over.
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn XGameRuntimeSetLicenseForwarder(
+    forwarder: Option<unsafe extern "system" fn(u64, *const u8, usize) -> HResult>,
+) -> HResult {
+    unsafe { crate::xstore_forward::XGameRuntimeSetLicenseForwarder(forwarder) }
+}
+
+/// Loader extension: delivers the launcher's answer for a previously
+/// submitted license request. Called from the loader's session reader thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn XGameRuntimeDeliverLicenseAnswer(
+    request_id: u64,
+    status: HResult,
+    payload: *const u8,
+    payload_len: usize,
+) -> HResult {
+    unsafe { crate::xstore_forward::XGameRuntimeDeliverLicenseAnswer(request_id, status, payload, payload_len) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

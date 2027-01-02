@@ -10,23 +10,6 @@
 
 mod abi;
 mod build_info;
-mod xaccessibility;
-mod xappcapture;
-mod xdisplay;
-mod xerror;
-mod xgame_activation;
-mod xgame_event;
-mod xgame_invite;
-mod xgame_protocol;
-#[path = "xgamestreaming.rs"]
-mod xgame_streaming;
-mod xgame_ui;
-mod xlauncher;
-mod xgamesave;
-mod xpersistent_local_storage;
-mod xpackage;
-mod xstore;
-mod xuser_device;
 mod crypto;
 mod lifecycle;
 mod log;
@@ -42,5 +25,24 @@ mod threading;
 mod token;
 mod transport;
 mod watchdog;
+mod xaccessibility;
+mod xappcapture;
 mod xasync;
+mod xdisplay;
+mod xerror;
+mod xgame_activation;
+mod xgame_event;
+mod xgame_invite;
+mod xgame_protocol;
+#[path = "xgamestreaming.rs"]
+mod xgame_streaming;
+mod xgame_ui;
+mod xgamesave;
+mod xlauncher;
+mod xpackage;
+mod xpersistent_local_storage;
+mod xstore;
+mod xstore_forward;
+mod xstore_license;
 mod xuser;
+mod xuser_device;
