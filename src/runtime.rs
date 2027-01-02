@@ -22,8 +22,8 @@ use crate::abi::{
 };
 use crate::log;
 use crate::session::Session;
-use crate::state;
-use crate::threading;
+use crate::session::state;
+use crate::xasync::task_queue;
 use crate::xasync;
 use crate::xuser;
 
@@ -170,7 +170,7 @@ pub fn initialize_api_ex2(
         ));
         preload_runtime();
     }
-    crate::watchdog::ensure_started();
+    crate::services::watchdog::ensure_started();
     load_initial_game_config();
     S_OK
 }
@@ -180,13 +180,13 @@ pub fn initialize_api_ex2(
 /// WinHTTP exports for token refresh/shutdown presence, and the default task
 /// queue thread pools. Failures keep the lazy fallback paths available.
 fn preload_runtime() {
-    crate::lifecycle::preload();
-    if let Err(error) = crate::network::preload() {
+    crate::session::lifecycle::preload();
+    if let Err(error) = crate::services::xnetworking::preload() {
         log::warn(&format!(
             "WinHTTP preload failed; will retry on demand | reason={error}"
         ));
     }
-    crate::threading::preload();
+    crate::xasync::task_queue::preload();
 }
 
 fn take_session() -> Option<std::sync::Arc<Session>> {
@@ -1156,7 +1156,7 @@ pub unsafe extern "system" fn QueryApiImpl(
         {
             return result;
         }
-        return threading::query_interface(interface_id, out);
+        return crate::xasync::task_queue::query_interface(interface_id, out);
     }
     if *class == CLSID_XGAME_IMPL {
         return unsafe { game_query_interface(ptr::null_mut(), interface_id, out) };
@@ -1177,52 +1177,52 @@ pub unsafe extern "system" fn QueryApiImpl(
         return unsafe { crate::xgamesave::query_interface(interface_id, out) };
     }
     if *class == CLSID_XSTORE_IMPL {
-        return unsafe { crate::xstore::query_interface(interface_id, out) };
+        return unsafe { crate::xstore::interface::query_interface(interface_id, out) };
     }
     if *class == CLSID_XPACKAGE_IMPL {
-        return unsafe { crate::xpackage::query_interface(interface_id, out) };
+        return unsafe { crate::services::xpackage::query_interface(interface_id, out) };
     }
     if *class == CLSID_XACCESSIBILITY_IMPL {
-        return unsafe { crate::xaccessibility::query_interface(interface_id, out) };
+        return unsafe { crate::services::xaccessibility::query_interface(interface_id, out) };
     }
     if *class == CLSID_XGAME_INVITE_IMPL {
-        return unsafe { crate::xgame_invite::query_interface(interface_id, out) };
+        return unsafe { crate::services::xgame_invite::query_interface(interface_id, out) };
     }
     if *class == CLSID_XERROR_IMPL {
-        return unsafe { crate::xerror::query_interface(interface_id, out) };
+        return unsafe { crate::services::xerror::query_interface(interface_id, out) };
     }
     if *class == CLSID_XGAME_PROTOCOL_IMPL {
-        return unsafe { crate::xgame_protocol::query_interface(interface_id, out) };
+        return unsafe { crate::services::xgame_protocol::query_interface(interface_id, out) };
     }
     if *class == CLSID_XUSER_DEVICE_IMPL {
-        return unsafe { crate::xuser_device::query_interface(interface_id, out) };
+        return unsafe { crate::xuser::xuser_device::query_interface(interface_id, out) };
     }
     if *class == CLSID_XGAME_ACTIVATION_IMPL {
-        return unsafe { crate::xgame_activation::query_interface(interface_id, out) };
+        return unsafe { crate::services::xgame_activation::query_interface(interface_id, out) };
     }
     if *class == CLSID_XLAUNCHER_IMPL {
-        return unsafe { crate::xlauncher::query_interface(interface_id, out) };
+        return unsafe { crate::services::xlauncher::query_interface(interface_id, out) };
     }
     if *class == CLSID_XDISPLAY_IMPL {
-        return unsafe { crate::xdisplay::query_interface(interface_id, out) };
+        return unsafe { crate::services::xdisplay::query_interface(interface_id, out) };
     }
     if *class == CLSID_XGAME_UI_IMPL {
-        return unsafe { crate::xgame_ui::query_interface(interface_id, out) };
+        return unsafe { crate::services::xgame_ui::query_interface(interface_id, out) };
     }
     if *class == CLSID_XGAME_EVENT_IMPL {
-        return unsafe { crate::xgame_event::query_interface(interface_id, out) };
+        return unsafe { crate::services::xgame_event::query_interface(interface_id, out) };
     }
     if *class == CLSID_XGAME_STREAMING_IMPL {
-        return unsafe { crate::xgame_streaming::query_interface(interface_id, out) };
+        return unsafe { crate::services::xgamestreaming::query_interface(interface_id, out) };
     }
     if *class == CLSID_XAPP_CAPTURE_IMPL {
-        return unsafe { crate::xappcapture::query_capture_interface(interface_id, out) };
+        return unsafe { crate::services::xappcapture::query_capture_interface(interface_id, out) };
     }
     if *class == CLSID_XAPP_CAPTURE_METADATA_IMPL {
-        return unsafe { crate::xappcapture::query_metadata_interface(interface_id, out) };
+        return unsafe { crate::services::xappcapture::query_metadata_interface(interface_id, out) };
     }
     if *class == CLSID_XPERSISTENT_LOCAL_STORAGE_IMPL {
-        return unsafe { crate::xpersistent_local_storage::query_interface(interface_id, out) };
+        return unsafe { crate::services::xpersistent_local_storage::query_interface(interface_id, out) };
     }
     // WineGDK and Microsoft's runtime use E_NOTIMPL for unsupported or
     // optional runtime classes; libxgameruntime treats REGDB_E_CLASSNOTREG
@@ -1273,7 +1273,7 @@ pub unsafe extern "system" fn XErrorReport(status: HResult, message: *const c_ch
             unsafe { CStr::from_ptr(message) }.to_bytes().len()
         }
     ));
-    crate::xerror::report(status, message);
+    crate::services::xerror::report(status, message);
     S_OK
 }
 
@@ -1319,7 +1319,7 @@ pub unsafe extern "system" fn XGameRuntimeSetHostSession(
     match crate::session::parse_session(bytes) {
         Ok(session) => {
             state::mark_host_installed();
-            crate::lifecycle::replace_session(session);
+            crate::session::lifecycle::replace_session(session);
             log::info(&format!(
                 "accepted in-process host session | bytes={payload_len} | since_init_ms={}",
                 startup_elapsed_ms().map_or_else(|| "n/a".to_string(), |value| value.to_string())
@@ -1348,7 +1348,7 @@ fn host_reference() {
 /// app-state change notification; Wine runners have no such notification).
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn XGameRuntimeSetSuspended(suspended: u8) -> HResult {
-    crate::refresh::set_presence_suspended(suspended != 0);
+    crate::session::refresh::set_presence_suspended(suspended != 0);
     S_OK
 }
 
@@ -1359,7 +1359,7 @@ pub unsafe extern "system" fn XGameRuntimeSetSuspended(suspended: u8) -> HResult
 pub unsafe extern "system" fn XGameRuntimeSetLicenseForwarder(
     forwarder: Option<unsafe extern "system" fn(u64, *const u8, usize) -> HResult>,
 ) -> HResult {
-    unsafe { crate::xstore_forward::XGameRuntimeSetLicenseForwarder(forwarder) }
+    unsafe { crate::xstore::forward::XGameRuntimeSetLicenseForwarder(forwarder) }
 }
 
 /// Loader extension: delivers the launcher's answer for a previously
@@ -1371,7 +1371,7 @@ pub unsafe extern "system" fn XGameRuntimeDeliverLicenseAnswer(
     payload: *const u8,
     payload_len: usize,
 ) -> HResult {
-    unsafe { crate::xstore_forward::XGameRuntimeDeliverLicenseAnswer(request_id, status, payload, payload_len) }
+    unsafe { crate::xstore::forward::XGameRuntimeDeliverLicenseAnswer(request_id, status, payload, payload_len) }
 }
 
 #[cfg(test)]

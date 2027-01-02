@@ -4,45 +4,31 @@
 //! Credentials arrive in memory from the launcher through BLoader. The
 //! exported XGameRuntimeSetHostSession entry is the loader handoff; direct
 //! stdin transport is supported as a fallback when the loader is absent.
+//!
+//! 源码按功能域组织：每个目录是一条完整的功能链，目录名即职责——
+//! - `session/`：登录凭证整条链（启动器交付、令牌、刷新、生命周期、档案）
+//! - `xuser/`：XUser 与设备接口
+//! - `xstore/`：XStore 目录查询与真实游戏许可证
+//! - `xasync/`：XTaskQueue 线程实现与 XAsync provider
+//! - `xgamesave/`：XGameSave 本地存档
+//! - `services/`：其余 X 运行时类（网络、包、UI、邀请、事件……）
+//! - `runtime.rs`：DLL 导出表与 QueryApiImpl 分发
 
 #![allow(unsafe_op_in_unsafe_fn)]
 #![allow(non_snake_case)]
 
+mod runtime;
+mod session;
+mod services;
+mod xasync;
+mod xgamesave;
+mod xstore;
+mod xuser;
+
+// 顶层共享服务
 mod abi;
 mod build_info;
 mod crypto;
-mod lifecycle;
 mod log;
-mod profile_watch;
 #[cfg(all(windows, target_arch = "x86_64"))]
 mod msvc_intrinsics;
-mod network;
-mod refresh;
-mod runtime;
-mod session;
-mod state;
-mod threading;
-mod token;
-mod transport;
-mod watchdog;
-mod xaccessibility;
-mod xappcapture;
-mod xasync;
-mod xdisplay;
-mod xerror;
-mod xgame_activation;
-mod xgame_event;
-mod xgame_invite;
-mod xgame_protocol;
-#[path = "xgamestreaming.rs"]
-mod xgame_streaming;
-mod xgame_ui;
-mod xgamesave;
-mod xlauncher;
-mod xpackage;
-mod xpersistent_local_storage;
-mod xstore;
-mod xstore_forward;
-mod xstore_license;
-mod xuser;
-mod xuser_device;

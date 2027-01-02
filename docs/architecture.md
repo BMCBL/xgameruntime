@@ -12,15 +12,35 @@ Minecraft Bedrock 可以使用 BMCBL 托管的 Xbox 账号与 GDK 运行时能�
    `XGameRuntimeSetHostSession` 导出函数；该函数可以反复调用，用于续期或切换账号。
 3. 游戏通过静态链接的 GDK 库调用 `QueryApiImpl` 获取所需运行时类。
 
+## 源码组织
+
+源码按功能域组织，每个目录是一条完整的功能链，目录名即职责：
+
+- `src/session/`：登录凭证整条链。`wire.rs` 解析启动器交付的预认证文档、
+  `transport.rs` 校验匿名 stdin 会话帧、`state.rs` 进程内会话所有权、
+  `token.rs` 带签名的取令牌接口、`refresh.rs` 按依赖方续期 XSTS 与 presence 维护、
+  `lifecycle.rs` 登出/进程退出生命周期、`profile_watch.rs` 档案与头像刷新。
+- `src/xuser/`：`XUser` COM 接口（`interface.rs`）与设备端点（`xuser_device.rs`）。
+- `src/xstore/`：`XStore` 目录查询（`interface.rs`）、真实游戏许可证（`license.rs`）、
+  BLoader 进程内转发（`forward.rs`）。
+- `src/xasync/`：XTaskQueue 线程实现（`task_queue.rs`）与 XAsync provider 助手
+  （`provider.rs`）；`scheduler_lifecycle/` 是独立编译的调度器生命周期测试树。
+- `src/xgamesave/`：XGameSave 本地存档实现。
+- `src/services/`：其余 X 运行时类，每文件一个官方类（网络、包、UI、邀请、事件、
+  协议/激活、显示、启动器、错误、辅助功能、捕获、持久化本地存储、串流、看门狗）。
+- `src/runtime.rs`：DLL 导出表与 `QueryApiImpl` 分发。
+- 顶层 `abi.rs`/`crypto.rs`/`log.rs`/`build_info.rs` 为跨域共享服务。
+
 ## 核心模块
 
-- `src/transport.rs`：校验直接匿名 stdin 管道会话帧（`BMCBLXU2` v2，用于直连 Wine
+- `src/session/transport.rs`：校验直接匿名 stdin 管道会话帧（`BMCBLXU2` v2，用于直连 Wine
   冒烟测试），或接收 BLoader 通过 `XGameRuntimeSetHostSession` 转发的已校验载荷
   （正常 UMU/Proton 路径）。
-- `src/session.rs`：解析启动器交付的托管 Xbox 预认证文档（与 Windows GDK 路径相同
+- `src/session/wire.rs`：解析启动器交付的托管 Xbox 预认证文档（与 Windows GDK 路径相同
   格式），包括个人资料、昵称变体、权限、玩家头像、许可令牌与成就 XSTS 令牌，并在
   内存中保留 user/device/title 刷新材料，用于不落盘地续期标题级 XSTS 令牌。
-- `src/xuser.rs`、`src/lifecycle.rs`、`src/token.rs`：XUser COM 接口、用户状态与变更
+- `src/xuser/interface.rs`、`src/session/lifecycle.rs`、`src/session/token.rs`：XUser COM 接口、
+  用户状态与变更
   事件、登出延期、`XUserSignOutAsync`、进程退出生命周期清理，以及带 P-256 请求签名
   与按需 XSTS 刷新/续期的 `XUserGetTokenAndSignature`。
   - 只有一个本地用户句柄：会话到达前它代表离线本地玩家（XUID
@@ -37,21 +57,21 @@ Minecraft Bedrock 可以使用 BMCBL 托管的 Xbox 账号与 GDK 运行时能�
     `*.xboxlive.com` 策略 v1 契约）。
   - 替换宿主会话（账号切换或凭据续期）会让旧账号登出、在旧凭据消失前清理其 Xbox Live
     presence，并通知订阅者用户已重新登录。
-- `src/profile_watch.rs`：对齐官方 `FetchProfile`/`FetchPicture` 流程，在登录、账号切换
+- `src/session/profile_watch.rs`：对齐官方 `FetchProfile`/`FetchPicture` 流程，在登录、账号切换
   或会话更新时使用签名请求读取一次 `profile.xboxlive.com` 资料（官方 2610 运行时没有
   周期性资料轮询定时器）；昵称或头像变化时更新 `XUserGetGamertag` /
   `XUserGetGamerPictureAsync` 的返回值，并向已注册的标题回调派发
   `XUserChangeEvent_Gamertag` / `XUserChangeEvent_GamerPicture`。账号切换时重置基线；
   并发刷新会合并。
-- `src/network.rs`：按需动态加载 WinHTTP（不进入 DLL 静态导入表），避免在 BLoader
+- `src/services/xnetworking.rs`：按需动态加载 WinHTTP（不进入 DLL 静态导入表），避免在 BLoader
   `DllMain` 中加载运行时就把 WinHTTP 提前加载到加载器自身 Hook 之前；首次加载失败可
   重试。支持按名称收集响应头（用于读取 `X-Heartbeat-After`）。
-- `src/refresh.rs`：为标题会签名的每个依赖方（不仅 `http://xboxlive.com`）续期标题级
+- `src/session/refresh.rs`：为标题会签名的每个依赖方（不仅 `http://xboxlive.com`）续期标题级
   Xbox Live 令牌：令牌进入 120 秒余量前，通过同一条标题级 XSTS 链和启动器交付的内存
   刷新材料续期；续期失败时当前请求仍可使用未过期令牌，标题在收到 401 后以 ForceRefresh
   重试；同一依赖方的并发请求通过刷新锁合并为一次网络往返。另负责退出时的 presence
   `DELETE` 与 presence 确认（见下文）。
-- `src/watchdog.rs`：主窗口关闭时结束隐藏的标题进程（Wine/Proton 下否则可能遗留渲染
+- `src/services/watchdog.rs`：主窗口关闭时结束隐藏的标题进程（Wine/Proton 下否则可能遗留渲染
   循环和 Xbox presence 会话）；启动长时间无窗口时放弃等待。
 - `src/runtime.rs`：`QueryApiImpl`（游戏静态链接 GDK 库解析的唯一入口）、XGame、
   XSystem、XSystemAnalytics、XNetworking、XGameRuntimeFeature、初始化导出以及
@@ -61,7 +81,7 @@ Minecraft Bedrock 可以使用 BMCBL 托管的 Xbox 账号与 GDK 运行时能�
   `libHttpClient.dll` 与 BLoader）请求的每个运行时类及其接口版本都会被接受；未知类像
   微软运行时一样返回 `E_NOTIMPL`。启动耗时通过 `since_init_ms` 标记记录一次（会话交接与
   首个签名请求）。
-- `src/threading.rs`：IXThreading（XAsync、XTaskQueue 含共享组合端口与监视通知、线程
+- `src/xasync/task_queue.rs`：IXThreading（XAsync、XTaskQueue 含共享组合端口与监视通知、线程
   标志）。
   - 每个队列拥有独立生命周期上下文：终止组合队列只取消该队列的待执行回调，共享端口上
     的兄弟队列继续运行；队列销毁会等待已接受的回调完成，并向待执行延迟回调和已注册
@@ -71,28 +91,28 @@ Minecraft Bedrock 可以使用 BMCBL 托管的 Xbox 账号与 GDK 运行时能�
     计数再返回 `E_FAIL`。
   - XAsync 在零长度或失败完成时先清理内部状态再派发完成回调，使同一个 `XAsyncBlock`
     可立即复用，同时块本身仍可读出终止状态。
-- `src/xgamesave.rs`：`IXGameSaveImpl3` 的完整 61 槽对象（同时提供
+- `src/xgamesave/`：`IXGameSaveImpl3` 的完整 61 槽对象（同时提供
   `IXGameSaveImpl`/`IXGameSaveImpl2`）。`IXGameSaveImpl4`（GDK 2504+，
   `{AB4AE4FB-6508-4950-A032-45FD4BF8C43B}`）追加 17 个 `PFXGameSave*` 方法，拥有
   独立的 78 槽表：前 61 个函数指针相同，后 17 个按 `PFXGameSave.h` 声明顺序排列，
   避免访问追加槽的标题越界读取。以 Impl4 交出的对象在所有 `QueryInterface` 查询中保持
   该更长视图（COM 要求）。
-- `src/xstore.rs`、`src/xstore_license.rs`、`src/xstore_forward.rs`、`src/xpackage.rs`、
-  `src/xpersistent_local_storage.rs`、
-  `src/xaccessibility.rs`、`src/xgame_ui.rs`、`src/xgame_event.rs`、
-  `src/xgame_streaming.rs`、`src/xappcapture.rs`、`src/xgame_invite.rs`、
-  `src/xgame_protocol.rs`、`src/xgame_activation.rs`、`src/xlauncher.rs`、
-  `src/xdisplay.rs`、`src/xuser_device.rs`、`src/xerror.rs`：扩展 GDK 运行时类的纯
+- `src/xstore/interface.rs` 与 `src/services/`（`xpackage.rs`、
+  `xpersistent_local_storage.rs`、
+  `xaccessibility.rs`、`xgame_ui.rs`、`xgame_event.rs`、
+  `xgamestreaming.rs`、`xappcapture.rs`、`xgame_invite.rs`、
+  `xgame_protocol.rs`、`xgame_activation.rs`、`xlauncher.rs`、
+  `xdisplay.rs`、`xuser_device.rs`、`xerror.rs`）：扩展 GDK 运行时类的纯
   Rust 实现（商店/目录/许可查询、包标识、安装状态与挂载句柄、游戏存档、持久化本地存储
   目录、辅助功能与语音属性、标题 UI 对话框/选择器/文本输入、遥测事件、云串流查询、
   应用捕获与广播元数据、邀请、协议/激活事件、URI 启动与显示超时延期、HDR 能力查询、
   设备端点与错误报告），游戏无需这些表面的厂商 DLL。
-- `src/xstore_license.rs`：XStore 游戏许可证查询（槽 28-29 与 43-45）的真实实现。
+- `src/xstore/license.rs`：XStore 游戏许可证查询（槽 28-29 与 43-45）的真实实现。
   `XStoreQueryLicenseTokenAsync` 把标题请求的产品 ID 与 customDeveloperString 原样
   交给启动器申请微软签名的 license token（每次查询动态申请，令牌只在查询期间持有）；
   `XStoreQueryGameLicenseAsync` 由启动器返回微软 licensing 服务的真实结果。
   等待通过 XAsync 延迟回调轮询（100 ms 间隔、90 秒预算），不占用标题队列。
-- `src/xstore_forward.rs`：BLoader 注册的进程内转发函数（`XGameRuntimeSetLicenseForwarder`
+- `src/xstore/forward.rs`：BLoader 注册的进程内转发函数（`XGameRuntimeSetLicenseForwarder`
   / `XGameRuntimeDeliverLicenseAnswer` 导出），与 `XGameRuntimeSetHostSession`
   相同的加载器交接模式；未注册时两类查询立即以 Store 错误失败。
 - 运行时初始化会预热退出生命周期 Hook、WinHTTP 导出（在 BLoader Hook 安装后）和默认
